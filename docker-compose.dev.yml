@@ -1,0 +1,36 @@
+version: "3.8"
+
+# ──────────────────────────────────────────────────────────────────────
+#  opencode-server — Development / LAN-only Stack (no HTTPS)
+#
+#  Usage:
+#    docker compose -f docker-compose.dev.yml up -d
+#    docker compose -f docker-compose.dev.yml exec opencode-server \
+#      node dist/keygen.js init
+# ──────────────────────────────────────────────────────────────────────
+
+services:
+  opencode-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["node", "dist/index.js"]
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      WORKSPACE_DIR: /workspace
+      KEYS_FILE: /data/keys.json
+      MAX_CONNECTIONS: ${MAX_CONNECTIONS:-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+    volumes:
+      - keys_data:/data
+      - ${WORKSPACE_PATH:-./workspace}:/workspace
+
+volumes:
+  keys_data:
+

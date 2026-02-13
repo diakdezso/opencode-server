@@ -1,0 +1,28 @@
+# ─── Option A: With a domain name (automatic HTTPS via Let's Encrypt) ───
+# Replace {$DOMAIN} with your domain, e.g. opencode.yourdomain.com
+# The env var is set in docker-compose.yml
+
+{$DOMAIN:localhost} {
+  reverse_proxy opencode-server:3000
+
+  # WebSocket support (Socket.IO)
+  @websocket {
+    header Connection *upgrade*
+    header Upgrade websocket
+  }
+  reverse_proxy @websocket opencode-server:3000
+
+  # Security headers
+  header {
+    X-Content-Type-Options nosniff
+    X-Frame-Options DENY
+    Referrer-Policy no-referrer
+    Strict-Transport-Security "max-age=63072000; includeSubDomains"
+  }
+
+  log {
+    output stdout
+    format console
+  }
+}
+

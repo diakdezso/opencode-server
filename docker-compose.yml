@@ -1,0 +1,82 @@
+version: "3.8"
+
+# ──────────────────────────────────────────────────────────────────────
+#  opencode-server — Production Stack
+#
+#  Services:
+#    caddy            — HTTPS reverse proxy (auto Let's Encrypt)
+#    opencode-server  — Node.js proxy + opencode run (per-command)
+#
+#  Quick start:
+#    1. Copy .env.example → .env, fill in values
+#    2. docker compose up -d
+#    3. docker compose exec opencode-server node dist/keygen.js init
+#    4. docker compose exec opencode-server node dist/keygen.js generate my-phone
+#    5. Enter the server URL + key in the mobile app
+# ──────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Caddy: Automatic HTTPS reverse proxy ──────────────────────────
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"  # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    depends_on:
+      opencode-server:
+        condition: service_healthy
+    networks:
+      - frontend
+
+  # ── OpenCode Server: Proxy + opencode run (per-command) ────────────
+  opencode-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["node", "dist/index.js"]
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      WORKSPACE_DIR: /workspace
+      KEYS_FILE: /data/keys.json
+      MAX_CONNECTIONS: ${MAX_CONNECTIONS:-5}
+      MAX_MESSAGE_LENGTH: ${MAX_MESSAGE_LENGTH:-8000}
+      # AI provider keys — pass through to opencode
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    volumes:
+      - keys_data:/data
+      - ${WORKSPACE_PATH:-./workspace}:/workspace
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - frontend
+
+volumes:
+  caddy_data:
+  caddy_config:
+  keys_data:
+
+networks:
+  frontend:
+    driver: bridge
+
